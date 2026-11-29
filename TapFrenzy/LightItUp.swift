@@ -28,7 +28,13 @@ struct LightItUp: View {
         Card()
     ]
 
+    @State private var score = 0
+
     @State private var activeLightToken = UUID()
+    @State private var feedbackToken = UUID()
+
+    @State private var feedbackCardID: UUID?
+    @State private var feedbackColor: Color = .clear
 
     var body: some View {
         ZStack {
@@ -46,27 +52,42 @@ struct LightItUp: View {
                     .font(.custom(arcadeFont, size: 20))
                     .foregroundColor(.yellow)
 
+                // Score Display
+                VStack(spacing: 10) {
+                    Text("SCORE")
+                        .font(.custom(arcadeFont, size: 12))
+                        .foregroundColor(.white)
+
+                    Text("\(score)")
+                        .font(.custom(arcadeFont, size: 22))
+                        .foregroundColor(.yellow)
+                }
+
+                // Card Grid
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(cards) { card in
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(
-                                card.isLit
-                                ? Color.yellow
-                                : Color.gray.opacity(0.35)
-                            )
-                            .frame(width: 75, height: 75)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(
-                                        Color.white.opacity(0.5),
-                                        lineWidth: 2
-                                    )
-                            }
-                            .scaleEffect(card.isLit ? 1.08 : 1.0)
-                            .animation(
-                                .easeInOut,
-                                value: card.isLit
-                            )
+
+                        Button {
+                            handleTap(card)
+                        } label: {
+
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(cardColor(for: card))
+                                .frame(width: 75, height: 75)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(
+                                            Color.white.opacity(0.5),
+                                            lineWidth: 2
+                                        )
+                                }
+                                .scaleEffect(card.isLit ? 1.08 : 1.0)
+                                .animation(
+                                    .easeInOut,
+                                    value: card.isLit
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .frame(width: 249)
@@ -87,6 +108,21 @@ struct LightItUp: View {
         }
     }
 
+    // MARK: - Card Colors
+
+    private func cardColor(for card: Card) -> Color {
+
+        if card.isLit {
+            return .yellow
+        }
+
+        if feedbackCardID == card.id {
+            return feedbackColor
+        }
+
+        return Color.gray.opacity(0.35)
+    }
+
     // MARK: - Random Card Lighting
 
     private func lightRandomCard() {
@@ -95,12 +131,11 @@ struct LightItUp: View {
             return
         }
 
-        // Turn off any previously lit cards
+        // Turn off previously lit cards
         for index in cards.indices {
             cards[index].isLit = false
         }
 
-        // Create a new token for this lighting event
         let token = UUID()
         activeLightToken = token
 
@@ -119,8 +154,83 @@ struct LightItUp: View {
 
             if let index = cards.firstIndex(
                 where: { $0.id == litCardID }
-            ) {
+            ), cards[index].isLit {
+
+                // Missed card: apply penalty
+                score = max(0, score - 1)
+
+                flashFeedback(
+                    for: litCardID,
+                    color: .red
+                )
+
                 cards[index].isLit = false
+            }
+        }
+    }
+
+    // MARK: - Handle Taps
+
+    private func handleTap(_ card: Card) {
+
+        guard let index = cards.firstIndex(
+            where: { $0.id == card.id }
+        ) else {
+            return
+        }
+
+        if cards[index].isLit {
+
+            // Correct tap
+            score += 1
+
+            flashFeedback(
+                for: card.id,
+                color: .green
+            )
+
+            // Prevent the expiry callback from penalising this tap
+            activeLightToken = UUID()
+
+            cards[index].isLit = false
+
+        } else {
+
+            // Wrong tap
+            score = max(0, score - 1)
+
+            flashFeedback(
+                for: card.id,
+                color: .red
+            )
+        }
+    }
+
+    // MARK: - Visual Feedback
+
+    private func flashFeedback(
+        for cardID: UUID,
+        color: Color
+    ) {
+
+        let token = UUID()
+        feedbackToken = token
+
+        withAnimation(.easeInOut(duration: 0.15)) {
+            feedbackCardID = cardID
+            feedbackColor = color
+        }
+
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + 0.3
+        ) {
+            guard feedbackToken == token else {
+                return
+            }
+
+            withAnimation(.easeInOut(duration: 0.15)) {
+                feedbackCardID = nil
+                feedbackColor = .clear
             }
         }
     }
