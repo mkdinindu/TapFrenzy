@@ -9,34 +9,62 @@ struct Card: Identifiable {
     var isLit = false
 }
 
+// MARK: - Level Model
+
+enum Level {
+    case L1
+    case L2
+    case L3
+    case L4
+
+    var litWindow: TimeInterval {
+        switch self {
+        case .L1: return 1.5
+        case .L2: return 1.2
+        case .L3: return 1.0
+        case .L4: return 0.8
+        }
+    }
+}
+
 // MARK: - Light It Up
 
 struct LightItUp: View {
 
     private let arcadeFont = "PressStart2P-Regular"
 
-    private let columns = Array(
-        repeating: GridItem(.flexible(), spacing: 12),
-        count: 3
-    )
-
-    private let litWindow: TimeInterval = 1.5
+    @State private var level: Level = .L1
 
     @State private var cards: [Card] = [
-        Card(),
-        Card(),
-        Card()
+        Card(), Card()
     ]
 
+    @State private var gridRows = 1
+    @State private var gridColumnCount = 2
+
     @State private var score = 0
+    @State private var elapsedTime: TimeInterval = 0
 
-    @State private var activeLightToken = UUID()
+    @State private var roundStartDate: Date?
+    @State private var nextLightDate = Date()
+    @State private var litUntil: Date?
+
+    @State private var gameStarted = false
+    @State private var isRoundOver = false
+
     @State private var feedbackToken = UUID()
-
     @State private var feedbackCardID: UUID?
     @State private var feedbackColor: Color = .clear
 
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(.flexible(), spacing: 12),
+            count: gridColumnCount
+        )
+    }
+
     var body: some View {
+
         ZStack {
             Image("ArcadeBackground")
                 .resizable()
@@ -46,13 +74,20 @@ struct LightItUp: View {
             Color.black.opacity(0.5)
                 .ignoresSafeArea()
 
-            VStack(spacing: 35) {
+            VStack(spacing: 25) {
 
                 Text("LIGHT IT UP")
                     .font(.custom(arcadeFont, size: 20))
                     .foregroundColor(.yellow)
 
-                // Score Display
+                Text("LEVEL \(levelNumber)")
+                    .font(.custom(arcadeFont, size: 14))
+                    .foregroundColor(.green)
+
+                Text("TIME: \(max(0, 60 - Int(elapsedTime)))")
+                    .font(.custom(arcadeFont, size: 12))
+                    .foregroundColor(.white)
+
                 VStack(spacing: 10) {
                     Text("SCORE")
                         .font(.custom(arcadeFont, size: 12))
@@ -65,6 +100,7 @@ struct LightItUp: View {
 
                 // Card Grid
                 LazyVGrid(columns: columns, spacing: 12) {
+
                     ForEach(cards) { card in
 
                         Button {
@@ -73,7 +109,7 @@ struct LightItUp: View {
 
                             RoundedRectangle(cornerRadius: 12)
                                 .fill(cardColor(for: card))
-                                .frame(width: 75, height: 75)
+                                .frame(width: 88, height: 88)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 12)
                                         .stroke(
@@ -86,11 +122,44 @@ struct LightItUp: View {
                                     .easeInOut,
                                     value: card.isLit
                                 )
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
+                        .disabled(!gameStarted)
                     }
                 }
                 .frame(width: 249)
+
+                // Start / Play Again Button
+                if !gameStarted {
+
+                    Button {
+                        startGame()
+                    } label: {
+
+                        Text(
+                            isRoundOver
+                            ? "PLAY AGAIN"
+                            : "START GAME"
+                        )
+                        .font(.custom(arcadeFont, size: 12))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 25)
+                        .padding(.vertical, 18)
+                        .background(Color.yellow)
+                        .cornerRadius(8)
+                    }
+                }
+
+                if isRoundOver {
+                    Text("GAME OVER")
+                        .font(.custom(arcadeFont, size: 16))
+                        .foregroundColor(.red)
+
+                    Text("FINAL SCORE: \(score)")
+                        .font(.custom(arcadeFont, size: 10))
+                        .foregroundColor(.white)
+                }
 
                 Spacer()
             }
@@ -99,13 +168,132 @@ struct LightItUp: View {
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(
             Timer.publish(
-                every: litWindow,
+                every: 0.1,
                 on: .main,
                 in: .common
             ).autoconnect()
         ) { _ in
+            updateGame()
+        }
+    }
+
+    // MARK: - Level Information
+
+    private var levelNumber: Int {
+        switch level {
+        case .L1: return 1
+        case .L2: return 2
+        case .L3: return 3
+        case .L4: return 4
+        }
+    }
+
+    private func levelForTime(_ time: TimeInterval) -> Level {
+
+        switch time {
+        case 0..<15:
+            return .L1
+        case 15..<30:
+            return .L2
+        case 30..<45:
+            return .L3
+        default:
+            return .L4
+        }
+    }
+
+    // MARK: - Start Game
+
+    private func startGame() {
+
+        score = 0
+        elapsedTime = 0
+
+        level = .L1
+
+        isRoundOver = false
+        gameStarted = true
+
+        litUntil = nil
+
+        chooseRandomGrid()
+
+        let now = Date()
+
+        roundStartDate = now
+        nextLightDate = now
+    }
+
+    // MARK: - Random Grid
+
+    private func chooseRandomGrid() {
+
+        var rows: Int
+        var columns: Int
+
+        repeat {
+            rows = Int.random(in: 1...5)
+            columns = Int.random(in: 1...3)
+        } while rows * columns < 2
+
+        gridRows = rows
+        gridColumnCount = columns
+
+        let totalCards = rows * columns
+
+        cards = (0..<totalCards).map { _ in
+            Card()
+        }
+    }
+
+    // MARK: - Game Updates
+
+    private func updateGame() {
+
+        guard gameStarted,
+              let startDate = roundStartDate else {
+            return
+        }
+
+        let now = Date()
+
+        elapsedTime = now.timeIntervalSince(startDate)
+
+        // End after 60 seconds
+        if elapsedTime >= 60 {
+            endRound()
+            return
+        }
+
+        // Check level progression
+        let newLevel = levelForTime(elapsedTime)
+
+        if newLevel != level {
+            changeLevel(to: newLevel)
+        }
+
+        // Check whether a lit card has expired
+        if let expiry = litUntil, now >= expiry {
+            missLitCard()
+        }
+
+        // Light another card when ready
+        if litUntil == nil && now >= nextLightDate {
             lightRandomCard()
         }
+    }
+
+    // MARK: - Change Level
+
+    private func changeLevel(to newLevel: Level) {
+
+        level = newLevel
+
+        litUntil = nil
+
+        chooseRandomGrid()
+
+        nextLightDate = Date()
     }
 
     // MARK: - Card Colors
@@ -123,7 +311,7 @@ struct LightItUp: View {
         return Color.gray.opacity(0.35)
     }
 
-    // MARK: - Random Card Lighting
+    // MARK: - Light Random Card
 
     private func lightRandomCard() {
 
@@ -131,51 +319,45 @@ struct LightItUp: View {
             return
         }
 
-        // Turn off previously lit cards
-        for index in cards.indices {
-            cards[index].isLit = false
-        }
-
-        let token = UUID()
-        activeLightToken = token
-
-        // Light up a random card
         cards[randomIndex].isLit = true
 
-        let litCardID = cards[randomIndex].id
+        litUntil = Date().addingTimeInterval(level.litWindow)
+    }
 
-        // Turn it off after the lit window expires
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + litWindow
-        ) {
-            guard activeLightToken == token else {
-                return
-            }
+    // MARK: - Missed Card
 
-            if let index = cards.firstIndex(
-                where: { $0.id == litCardID }
-            ), cards[index].isLit {
+    private func missLitCard() {
 
-                // Missed card: apply penalty
-                score = max(0, score - 1)
-
-                flashFeedback(
-                    for: litCardID,
-                    color: .red
-                )
-
-                cards[index].isLit = false
-            }
+        guard let index = cards.firstIndex(
+            where: { $0.isLit }
+        ) else {
+            litUntil = nil
+            return
         }
+
+        let cardID = cards[index].id
+
+        score = max(0, score - 1)
+
+        flashFeedback(
+            for: cardID,
+            color: .red
+        )
+
+        cards[index].isLit = false
+        litUntil = nil
+
+        nextLightDate = Date().addingTimeInterval(0.25)
     }
 
     // MARK: - Handle Taps
 
     private func handleTap(_ card: Card) {
 
-        guard let index = cards.firstIndex(
-            where: { $0.id == card.id }
-        ) else {
+        guard gameStarted,
+              let index = cards.firstIndex(
+                where: { $0.id == card.id }
+              ) else {
             return
         }
 
@@ -189,10 +371,10 @@ struct LightItUp: View {
                 color: .green
             )
 
-            // Prevent the expiry callback from penalising this tap
-            activeLightToken = UUID()
-
             cards[index].isLit = false
+            litUntil = nil
+
+            nextLightDate = Date().addingTimeInterval(0.25)
 
         } else {
 
@@ -232,6 +414,21 @@ struct LightItUp: View {
                 feedbackCardID = nil
                 feedbackColor = .clear
             }
+        }
+    }
+
+    // MARK: - End Round
+
+    private func endRound() {
+
+        gameStarted = false
+        isRoundOver = true
+
+        roundStartDate = nil
+        litUntil = nil
+
+        for index in cards.indices {
+            cards[index].isLit = false
         }
     }
 }
