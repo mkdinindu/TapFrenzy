@@ -37,11 +37,15 @@ struct ContentView: View {
             // Header
 
             Text("Tap Frenzy")
-                .font(.largeTitle)
+                //.font(.largeTitle)
+                .font(.custom("PressStart2P-Regular", size: 30))
                 .fontWeight(.bold)
+                .foregroundColor(.white)
 
             Text("Beat your highest score!")
-                .foregroundColor(.secondary)
+                .foregroundColor(.white)
+                .font(.custom("PressStart2P-Regular", size: 10))
+            
 
             // Timer Display
 
@@ -49,12 +53,12 @@ struct ContentView: View {
 
                 Text("TIME REMAINING")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.yellow)
 
                 Text(String(format: "%.1f", timeRemaining))
                     .font(.system(size: 50, weight: .bold))
                     .foregroundColor(
-                        timeRemaining <= 3 ? .red : .primary
+                        timeRemaining <= 3 ? .red : .green
                     )
             }
 
@@ -65,17 +69,20 @@ struct ContentView: View {
                 VStack {
                     Text("SCORE")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white)
+                        .font(.custom("PressStart2P-Regular", size: 30))
 
                     Text("\(score)")
                         .font(.largeTitle)
+                        
+                        .foregroundColor(.white)
                         .bold()
                 }
 
                 VStack {
                     Text("BEST")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white)
 
                     Text("\(highestScore)")
                         .font(.largeTitle)
@@ -85,7 +92,7 @@ struct ContentView: View {
                 VStack {
                     Text("Combo")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white)
                     Text("x\(comboNum)")
                         .font(.largeTitle)
                         .bold()
@@ -95,7 +102,7 @@ struct ContentView: View {
 
             Spacer()
             Text("Press the button with 300 miliseconds to achieve combos!!")
-                .foregroundColor(.secondary)
+                .foregroundColor(.white)
             Spacer()
             // Main Game Button
 
@@ -160,6 +167,7 @@ struct ContentView: View {
                 Text("Game Over!")
                     .font(.title2)
                     .fontWeight(.bold)
+                    .foregroundColor(.red)
 
                 Text("Final Score: \(score)")
                     .foregroundColor(.secondary)
@@ -170,7 +178,20 @@ struct ContentView: View {
         }
         .padding(25)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background {
+            GeometryReader { geometry in
+                Image("ArcadeBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(
+                        width: geometry.size.width,
+                        height: geometry.size.height
+                    )
+                    .clipped()
+                    .overlay(Color.black.opacity(0.35))
+            }
+            .ignoresSafeArea()
+        }
 
         // Timer Management
 
