@@ -55,6 +55,8 @@ struct LightItUp: View {
     @State private var feedbackToken = UUID()
     @State private var feedbackCardID: UUID?
     @State private var feedbackColor: Color = .clear
+    
+    @State private var lives = 3
 
     private var columns: [GridItem] {
         Array(
@@ -97,6 +99,21 @@ struct LightItUp: View {
                         .font(.custom(arcadeFont, size: 22))
                         .foregroundColor(.yellow)
                 }
+                VStack(spacing: 10) {
+                    Text("LIVES")
+                        .font(.custom(arcadeFont, size: 12))
+                        .foregroundColor(.white)
+
+                    HStack(spacing: 12) {
+                        ForEach(0..<3) { index in
+                            Image(systemName: "heart.fill")
+                                .foregroundColor(
+                                    index < lives ? .red : .gray
+                                )
+                                .font(.system(size: 22))
+                        }
+                    }
+                }
 
                 // Card Grid
                 LazyVGrid(columns: columns, spacing: 12) {
@@ -109,7 +126,7 @@ struct LightItUp: View {
 
                             RoundedRectangle(cornerRadius: 12)
                                 .fill(cardColor(for: card))
-                                .frame(width: 88, height: 88)
+                                .frame(width: 82, height: 82)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 12)
                                         .stroke(
@@ -175,6 +192,13 @@ struct LightItUp: View {
         ) { _ in
             updateGame()
         }
+        .onAppear {
+            AudioManager.shared.preload([
+                "tap",
+                "danger",
+                "gameEnd"
+            ])
+        }
     }
 
     // MARK: - Level Information
@@ -208,6 +232,7 @@ struct LightItUp: View {
 
         score = 0
         elapsedTime = 0
+        lives = 3
 
         level = .L1
 
@@ -337,8 +362,8 @@ struct LightItUp: View {
 
         let cardID = cards[index].id
 
-        score = max(0, score - 1)
-
+        //score = max(0, score - 1)
+        lives -= 1
         flashFeedback(
             for: cardID,
             color: .red
@@ -346,8 +371,13 @@ struct LightItUp: View {
 
         cards[index].isLit = false
         litUntil = nil
-
+        
+        if lives <= 0 {
+            endRound()
+            return
+        }
         nextLightDate = Date().addingTimeInterval(0.25)
+        
     }
 
     // MARK: - Handle Taps
@@ -375,16 +405,22 @@ struct LightItUp: View {
             litUntil = nil
 
             nextLightDate = Date().addingTimeInterval(0.25)
+            AudioManager.shared.play("tap")
 
         } else {
 
             // Wrong tap
-            score = max(0, score - 1)
-
+            //score = max(0, score - 1)
+            lives -= 1
             flashFeedback(
                 for: card.id,
                 color: .red
             )
+            
+            if lives <= 0 {
+                    endRound()
+            }
+            AudioManager.shared.play("danger")
         }
     }
 
@@ -430,6 +466,7 @@ struct LightItUp: View {
         for index in cards.indices {
             cards[index].isLit = false
         }
+        AudioManager.shared.play("gameEnd")
     }
 }
 
