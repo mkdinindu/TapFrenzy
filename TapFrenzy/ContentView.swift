@@ -108,10 +108,11 @@ struct ContentView: View {
 
                     if isRed && score >= 1{
                         score -= 1
-                        
+                        AudioManager.shared.play("danger")
                             
                     } else {
                         score += 1
+                        AudioManager.shared.play("tap")
                         print((timeDifference))
                         if timeDifference < 0.3 {
                             comboNum += 1
@@ -162,6 +163,8 @@ struct ContentView: View {
 
                 Text("Final Score: \(score)")
                     .foregroundColor(.secondary)
+                
+                
             }
 
         }
@@ -182,6 +185,13 @@ struct ContentView: View {
 
         .onDisappear {
             stopTimer()
+        }
+        .onAppear {
+            AudioManager.shared.preload([
+                "tap",
+                "danger",
+                "gameEnd"
+            ])
         }
     }
 
@@ -253,6 +263,7 @@ struct ContentView: View {
 
         gameTimer?.invalidate()
         gameTimer = nil
+        AudioManager.shared.play("gameEnd")
     }
 }
 
