@@ -57,6 +57,9 @@ struct LightItUp: View {
     @State private var feedbackColor: Color = .clear
     
     @State private var lives = 3
+    
+    
+    @AppStorage("roundLength") private var roundLength = 60
 
     private var columns: [GridItem] {
         Array(
@@ -86,7 +89,7 @@ struct LightItUp: View {
                     .font(.custom(arcadeFont, size: 14))
                     .foregroundColor(.green)
 
-                Text("TIME: \(max(0, 60 - Int(elapsedTime)))")
+                Text("TIME: \(max(0, roundLength - Int(elapsedTime)))")
                     .font(.custom(arcadeFont, size: 12))
                     .foregroundColor(.white)
 
@@ -146,6 +149,24 @@ struct LightItUp: View {
                     }
                 }
                 .frame(width: 249)
+                
+                VStack(spacing: 12) {
+                    Text("ROUND LENGTH")
+                        .font(.custom("PressStart2P-Regular", size: 10))
+                        .foregroundColor(.yellow)
+
+                    Picker("Round Length", selection: $roundLength) {
+                        Text("30s").tag(30)
+                        Text("60s").tag(60)
+                        Text("90s").tag(90)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(gameStarted)
+                    .background(Color.white.opacity(0.7))
+                    .clipShape(Capsule())
+                    
+                }
+                .padding(.horizontal, 150)
 
                 // Start / Play Again Button
                 if !gameStarted {
@@ -252,26 +273,26 @@ struct LightItUp: View {
     // MARK: - Random Grid
 
     private func chooseRandomGrid() {
+        if level == .L1 {
+            gridRows = 1
+            gridColumnCount = 3
+        } else {
+            gridRows = Int.random(in: 1...4)
+            gridColumnCount = Int.random(in: 1...3)
 
-        var rows: Int
-        var columns: Int
+            while gridRows * gridColumnCount < 2 {
+                gridRows = Int.random(in: 1...5)
+                gridColumnCount = Int.random(in: 1...3)
+            }
+        }
 
-        repeat {
-            rows = Int.random(in: 1...5)
-            columns = Int.random(in: 1...3)
-        } while rows * columns < 2
-
-        gridRows = rows
-        gridColumnCount = columns
-
-        let totalCards = rows * columns
-
-        cards = (0..<totalCards).map { _ in
+        cards = (0..<(gridRows * gridColumnCount)).map { _ in
             Card()
         }
     }
 
     // MARK: - Game Updates
+
 
     private func updateGame() {
 
@@ -284,29 +305,47 @@ struct LightItUp: View {
 
         elapsedTime = now.timeIntervalSince(startDate)
 
-        // End after 60 seconds
-        if elapsedTime >= 60 {
+        // End round when selected duration is reached
+        if elapsedTime >= Double(roundLength) {
             endRound()
             return
         }
 
-        // Check level progression
-        let newLevel = levelForTime(elapsedTime)
+        // Level progression
+        let levelDuration = Double(roundLength) / 4.0
 
-        if newLevel != level {
+        let newLevel: Level
+
+        if elapsedTime >= levelDuration * 3 {
+            newLevel = .L4
+        } else if elapsedTime >= levelDuration * 2 {
+            newLevel = .L3
+        } else if elapsedTime >= levelDuration {
+            newLevel = .L2
+        } else {
+            newLevel = .L1
+        }
+
+        if level != newLevel {
             changeLevel(to: newLevel)
         }
 
-        // Check whether a lit card has expired
+        // Check whether the currently lit card has expired
         if let expiry = litUntil, now >= expiry {
             missLitCard()
+
+            // Stop immediately if the player has lost all lives
+            guard gameStarted else {
+                return
+            }
         }
 
-        // Light another card when ready
+        // Light another random card when ready
         if litUntil == nil && now >= nextLightDate {
             lightRandomCard()
         }
     }
+
 
     // MARK: - Change Level
 
