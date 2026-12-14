@@ -13,24 +13,30 @@ class QuizViewModel: ObservableObject {
         case failed(String)
     }
 
-    enum Feedback {
+    // MARK: - Answer Feedback
+
+    enum Feedback: Equatable {
         case correct
         case incorrect
     }
 
-    // MARK: - Properties
+    // MARK: - Quiz Properties
 
     @Published var questions: [Trivia] = []
+
     @Published var currentIndex = 0
+
     @Published var score = 0
+
     @Published var streak = 0
 
     @Published var viewState: ViewState = .loading
+
     @Published var answerOptions: [String] = []
 
     @Published var selectedAnswer: String?
+
     @Published var feedback: Feedback?
-    @Published var shakeTrigger: CGFloat = 0
 
     private let triviaService = TriviaService()
 
@@ -44,20 +50,28 @@ class QuizViewModel: ObservableObject {
         currentIndex = 0
         score = 0
         streak = 0
-        feedback = nil
+
+        answerOptions = []
         selectedAnswer = nil
+        feedback = nil
 
         do {
+
             questions = try await triviaService.fetchTrivia()
 
             if questions.isEmpty {
+
                 viewState = .failed("No questions received.")
+
             } else {
+
                 prepareAnswers()
+
                 viewState = .loaded(questions)
             }
 
         } catch {
+
             viewState = .failed(error.localizedDescription)
         }
     }
@@ -66,10 +80,15 @@ class QuizViewModel: ObservableObject {
 
     private func prepareAnswers() {
 
+        guard currentIndex < questions.count else {
+            return
+        }
+
         let question = questions[currentIndex]
 
         answerOptions = (
-            question.incorrect_answers + [question.correct_answer]
+            question.displayIncorrectAnswers +
+            [question.displayCorrectAnswer]
         ).shuffled()
     }
 
@@ -84,7 +103,7 @@ class QuizViewModel: ObservableObject {
 
         selectedAnswer = answer
 
-        let correctAnswer = questions[currentIndex].correct_answer
+        let correctAnswer = questions[currentIndex].displayCorrectAnswer
 
         if answer == correctAnswer {
 
@@ -96,13 +115,14 @@ class QuizViewModel: ObservableObject {
 
             streak = 0
             feedback = .incorrect
-            shakeTrigger += 1
         }
 
-        // Delay before next question
-
+        // Wait before displaying the next question.
         Task {
-            try? await Task.sleep(nanoseconds: 800_000_000)
+
+            try? await Task.sleep(
+                nanoseconds: 800_000_000
+            )
 
             currentIndex += 1
 
@@ -110,6 +130,7 @@ class QuizViewModel: ObservableObject {
             feedback = nil
 
             if currentIndex < questions.count {
+
                 prepareAnswers()
             }
         }

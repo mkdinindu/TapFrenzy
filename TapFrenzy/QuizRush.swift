@@ -1,6 +1,4 @@
-
 import SwiftUI
-import Foundation
 
 struct QuizRush: View {
 
@@ -9,163 +7,150 @@ struct QuizRush: View {
     @StateObject private var viewModel = QuizViewModel()
 
     var body: some View {
-
         ZStack {
-
-            Image("ArcadeBackground")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
+            // Full-bleed Background
+            GeometryReader { proxy in
+                Image("ArcadeBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+            }
+            .ignoresSafeArea()
 
             Color.black.opacity(0.5)
                 .ignoresSafeArea()
 
-            VStack(spacing: 25) {
+            // Main Content
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    // Heading at the top
+                    Text("QUIZ RUSH")
+                        .font(.custom(arcadeFont, size: 22))
+                        .foregroundColor(.yellow)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 8)
 
-                // Game Title
+                    switch viewModel.viewState {
+                    case .loading:
+                        ProgressView("Loading questions...")
+                            .tint(.yellow)
+                            .foregroundColor(.white)
+                            .padding(.top, 40)
 
-                Text("QUIZ RUSH")
-                    .font(.custom(arcadeFont, size: 24))
-                    .foregroundColor(.yellow)
+                    case .failed(let error):
+                        VStack(spacing: 16) {
+                            Text(error)
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.center)
 
-                // View States
-
-                switch viewModel.viewState {
-
-                case .loading:
-
-                    ProgressView("Loading questions...")
-                        .tint(.yellow)
-                        .foregroundColor(.white)
-
-                    Spacer()
-
-                case .failed(let error):
-
-                    Text(error)
-                        .foregroundColor(.white)
-
-                    Button("RETRY") {
-                        Task {
-                            await viewModel.load()
-                        }
-                    }
-                    .foregroundColor(.black)
-                    .padding()
-                    .background(.yellow)
-                    .cornerRadius(8)
-
-                    Spacer()
-
-                case .loaded:
-
-                    if viewModel.currentIndex < viewModel.questions.count {
-
-                        // Progress
-
-                        Text("\(viewModel.currentIndex + 1) OF \(viewModel.questions.count)")
+                            Button("RETRY") {
+                                Task {
+                                    await viewModel.load()
+                                }
+                            }
                             .font(.custom(arcadeFont, size: 12))
-                            .foregroundColor(.white)
-
-                        // Score and Streak
-
-                        HStack(spacing: 40) {
-
-                            VStack {
-                                Text("SCORE")
-                                    .font(.custom(arcadeFont, size: 10))
-                                    .foregroundColor(.white)
-
-                                Text("\(viewModel.score)")
-                                    .foregroundColor(.yellow)
-                            }
-
-                            VStack {
-                                Text("STREAK")
-                                    .font(.custom(arcadeFont, size: 10))
-                                    .foregroundColor(.white)
-
-                                Text("\(viewModel.streak)")
-                                    .foregroundColor(.green)
-                            }
+                            .foregroundColor(.yellow)
                         }
+                        .padding(.top, 40)
 
-                        // Question
+                    case .loaded(let questions):
+                        if viewModel.currentIndex < questions.count {
+                            // Score & Streak right below the title
+                            HStack {
+                                Text("SCORE: \(viewModel.score)")
+                                Spacer()
+                                Text("STREAK: \(viewModel.streak)")
+                            }
+                            .font(.custom(arcadeFont, size: 9))
+                            .foregroundColor(.yellow)
+                            
+                            Spacer(minLength: 96)
 
-                        Text(viewModel.questions[viewModel.currentIndex].question)
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                            .frame(maxWidth: .infinity)
-                            .background(Color.black.opacity(0.4))
-                            .cornerRadius(12)
+                            // Progress
+                            Text("QUESTION \(viewModel.currentIndex + 1) / \(questions.count)")
+                                .font(.custom(arcadeFont, size: 9))
+                                .foregroundColor(.white)
+                            
+                            
 
-                        // Answer Options
+                            // Question Box next
+                            Text(questions[viewModel.currentIndex].displayQuestion)
+                                .font(.custom(arcadeFont, size: 14))
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity)
+                                .padding(15)
+                                .background(Color.black.opacity(0.75))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(Color.yellow, lineWidth: 2)
+                                )
+                                .cornerRadius(12)
 
-                        VStack(spacing: 15) {
+                            // Answer Buttons below the question
+                            VStack(spacing: 12) {
+                                ForEach(viewModel.answerOptions, id: \.self) { answer in
+                                    Button {
+                                        viewModel.submitAnswer(answer)
+                                    } label: {
+                                        Text(answer)
+                                            .font(.custom(arcadeFont, size: 9))
+                                            .multilineTextAlignment(.center)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .foregroundColor(answerTextColor(for: answer))
+                                            .frame(maxWidth: .infinity)
+                                            .padding(14)
+                                            .background(answerColor(for: answer))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .stroke(Color.yellow, lineWidth: 1)
+                                            )
+                                            .cornerRadius(10)
+                                    }
+                                    .disabled(viewModel.selectedAnswer != nil)
+                                }
+                            }
+                        } else {
+                            // Quiz Completed
+                            VStack(spacing: 25) {
+                                Text("QUIZ COMPLETED!")
+                                    .font(.custom(arcadeFont, size: 16))
+                                    .foregroundColor(.yellow)
+                                    .multilineTextAlignment(.center)
 
-                            ForEach(viewModel.answerOptions, id: \.self) { answer in
+                                Text("FINAL SCORE")
+                                    .font(.custom(arcadeFont, size: 11))
+                                    .foregroundColor(.white)
+
+                                Text("\(viewModel.score) / \(questions.count)")
+                                    .font(.custom(arcadeFont, size: 22))
+                                    .foregroundColor(.yellow)
 
                                 Button {
-
-                                    viewModel.submitAnswer(answer)
-
+                                    Task {
+                                        await viewModel.load()
+                                    }
                                 } label: {
-
-                                    Text(answer)
-                                        .foregroundColor(.white)
-                                        .multilineTextAlignment(.center)
-                                        .padding()
-                                        .frame(maxWidth: .infinity)
-                                        .background(answerColor(for: answer))
+                                    Text("PLAY AGAIN")
+                                        .font(.custom(arcadeFont, size: 11))
+                                        .foregroundColor(.black)
+                                        .padding(15)
+                                        .background(Color.yellow)
                                         .cornerRadius(10)
                                 }
-                                .buttonStyle(.plain)
-                                .disabled(viewModel.selectedAnswer != nil)
                             }
+                            .padding(.top, 24)
                         }
-                        .modifier(
-                            ShakeEffect(animatableData: viewModel.shakeTrigger)
-                        )
-
-                    } else {
-
-                        // Quiz Completed
-
-                        Spacer()
-
-                        Text("QUIZ COMPLETED!")
-                            .font(.custom(arcadeFont, size: 16))
-                            .foregroundColor(.yellow)
-
-                        Text("FINAL SCORE")
-                            .font(.custom(arcadeFont, size: 12))
-                            .foregroundColor(.white)
-
-                        Text("\(viewModel.score) / \(viewModel.questions.count)")
-                            .font(.custom(arcadeFont, size: 22))
-                            .foregroundColor(.green)
-
-                        Button("PLAY AGAIN") {
-                            Task {
-                                await viewModel.load()
-                            }
-                        }
-                        .foregroundColor(.black)
-                        .padding()
-                        .background(.yellow)
-                        .cornerRadius(8)
-
-                        Spacer()
                     }
                 }
-
-                Spacer()
-
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 25)
-            .padding(.top, 40)
+            .scrollContentBackground(.hidden)
         }
         .task {
             await viewModel.load()
@@ -173,42 +158,42 @@ struct QuizRush: View {
         .navigationBarBackButtonHidden(true)
     }
 
-    // MARK: - Answer Colors
+    // MARK: - Answer Background Color
 
     private func answerColor(for answer: String) -> Color {
+        guard let selected = viewModel.selectedAnswer else {
+            return Color.black.opacity(0.75)
+        }
 
-        if viewModel.selectedAnswer == answer {
+        let correctAnswer = viewModel.questions[viewModel.currentIndex].displayCorrectAnswer
 
-            switch viewModel.feedback {
+        if viewModel.feedback == .correct && answer == selected {
+            return .green
+        }
 
-            case .correct:
-                return .green
-
-            case .incorrect:
+        if viewModel.feedback == .incorrect {
+            if answer == selected {
                 return .red
-
-            case nil:
-                break
+            }
+            if answer == correctAnswer {
+                return .yellow
             }
         }
 
-        return Color.gray.opacity(0.4)
+        return Color.black.opacity(0.75)
     }
-}
 
-// MARK: - Shake Animation
+    // MARK: - Answer Text Color
 
-struct ShakeEffect: GeometryEffect {
+    private func answerTextColor(for answer: String) -> Color {
+        if viewModel.feedback == .incorrect {
+            let correctAnswer = viewModel.questions[viewModel.currentIndex].displayCorrectAnswer
+            if answer == correctAnswer {
+                return .black
+            }
+        }
 
-    var animatableData: CGFloat
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-
-        let offset = sin(animatableData * .pi * 6) * 10
-
-        return ProjectionTransform(
-            CGAffineTransform(translationX: offset, y: 0)
-        )
+        return .white
     }
 }
 
