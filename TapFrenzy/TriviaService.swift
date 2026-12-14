@@ -18,4 +18,10 @@ class TriviaService {
 
         return response.results
     }
+  
+    /*
+    func fetchTrivia() async throws -> [Trivia] {
+        throw URLError(.notConnectedToInternet)
+    }
+     */
 }
