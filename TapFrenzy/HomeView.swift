@@ -51,6 +51,12 @@ struct HomeView: View {
                                 subtitle: "Find the glowing tile!"
                             )
                         }
+                        NavigationLink(destination: QuizRush()) {
+                            gameButton(
+                                title: "Quiz Rush",
+                                subtitle: "Test your gk!"
+                            )
+                        }
                     }
                     .padding(.horizontal, 25)
 
